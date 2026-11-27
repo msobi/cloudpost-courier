@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Cloudpost Courier — a tiny mail-plane flight game</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+  #scene { position: fixed; inset: 0; }
+  #scene canvas { display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; color: #eef3f7; }
+  .panel {
+    position: absolute; padding: 10px 14px; border-radius: 10px;
+    background: rgba(8, 13, 20, 0.58); border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  }
+  #hud-left { top: 14px; left: 14px; min-width: 168px; }
+  #hud-rings { font-size: 19px; font-weight: 800; letter-spacing: 0.08em; color: #ffc44d; }
+  #hud-left .row { display: flex; justify-content: space-between; gap: 14px; margin-top: 4px; font-size: 14px; font-weight: 600; }
+  #hud-score { color: #ffd98a; }
+  #hud-vsi { margin-top: 3px; font-size: 12.5px; color: #9fb4c8; font-weight: 600; letter-spacing: 0.05em; }
+  #hud-right { top: 14px; right: 14px; display: flex; gap: 18px; }
+  #hud-right .big { text-align: right; }
+  #hud-right label { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.22em; color: #9fb4c8; }
+  #hud-right span { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; color: #ffffff; text-shadow: 0 0 12px rgba(120, 200, 255, 0.45); }
+  #hud-guide {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    text-align: center; transition: opacity 0.25s;
+  }
+  #hud-guide-arrow {
+    font-size: 34px; line-height: 1; color: #ffb300;
+    text-shadow: 0 0 14px rgba(255, 179, 0, 0.8), 0 2px 6px rgba(0,0,0,0.6);
+    transition: transform 0.12s linear;
+  }
+  #hud-guide-text { margin-top: 2px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; color: #ffe1a0; text-shadow: 0 1px 4px rgba(0,0,0,0.8); }
+  #hud-msg {
+    position: absolute; top: 19%; left: 50%; transform: translateX(-50%);
+    max-width: 72%; text-align: center; font-size: 21px; font-weight: 700; line-height: 1.35;
+    color: #ffffff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85); transition: opacity 0.4s;
+  }
+  #hud-warn {
+    position: absolute; top: 27%; left: 50%; transform: translateX(-50%);
+    font-size: 24px; font-weight: 900; letter-spacing: 0.3em; color: #ff5340;
+    text-shadow: 0 0 16px rgba(255, 60, 40, 0.7); transition: opacity 0.15s;
+    animation: blink 0.7s steps(2, start) infinite;
+  }
+  @keyframes blink { to { visibility: hidden; } }
+  #hud-bottom {
+    position: absolute; left: 0; right: 0; bottom: 10px;
+    display: flex; align-items: flex-end; justify-content: space-between; padding: 0 16px;
+  }
+  #hud-bars { width: 210px; padding: 10px 12px; border-radius: 10px; background: rgba(8, 13, 20, 0.58); border: 1px solid rgba(255,255,255,0.16); }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  .bar-row label { width: 34px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; color: #9fb4c8; }
+  .bar { flex: 1; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 5px; transition: width 0.2s; }
+  #hud-fuel-fill { background: #57d977; width: 100%; }
+  #hud-throttle-fill { background: #ffc44d; width: 0%; }
+  #hud-keys { margin-top: 7px; font-size: 10.5px; line-height: 1.5; color: #8fa5ba; }
+  #instruments { display: flex; gap: 10px; padding: 8px 10px; border-radius: 14px; background: rgba(8, 13, 20, 0.58); border: 1px solid rgba(255,255,255,0.16); }
+  #instruments canvas { width: 116px; height: 116px; }
+  #hud-spacer { width: 234px; }
+
+  /* ---------- Screens ---------- */
+  .screen {
+    position: fixed; inset: 0; z-index: 10; display: none;
+    align-items: center; justify-content: center;
+    background: linear-gradient(rgba(5, 9, 14, 0.42), rgba(5, 9, 14, 0.68));
+  }
+  .card {
+    max-width: 520px; width: calc(100% - 48px); text-align: center; color: #eef3f7;
+    background: rgba(13, 19, 28, 0.92); border: 1px solid rgba(255, 196, 77, 0.35);
+    border-radius: 18px; padding: 30px 34px 26px; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+  }
+  .card h1 { margin: 0 0 4px; font-size: 42px; line-height: 1.02; letter-spacing: 0.06em; color: #ffc44d; font-weight: 900; }
+  .card h2 { margin: 0 0 6px; font-size: 30px; letter-spacing: 0.05em; color: #ffc44d; font-weight: 900; }
+  .tag { margin: 4px 0 10px; font-size: 16.5px; font-weight: 700; color: #ffffff; }
+  .story { margin: 0 0 16px; font-size: 14px; line-height: 1.55; color: #c3d2df; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 18px; margin: 0 auto 20px; max-width: 430px; text-align: left; font-size: 13px; color: #c3d2df; }
+  .controls b { color: #ffd98a; font-weight: 700; }
+  .card button {
+    pointer-events: auto; cursor: pointer; border: 0; border-radius: 999px;
+    background: #ffb300; color: #23180a; font-size: 16.5px; font-weight: 900; letter-spacing: 0.05em;
+    padding: 13px 30px; box-shadow: 0 6px 22px rgba(255, 179, 0, 0.4);
+  }
+  .card button:hover { background: #ffc44d; }
+  .card button.secondary { background: rgba(255,255,255,0.12); color: #eef3f7; box-shadow: none; margin-left: 8px; }
+  .fine { margin: 14px 0 0; font-size: 12px; color: #8fa5ba; }
+  #end-stats { margin: 14px auto 20px; max-width: 340px; }
+  #end-stats .stat { display: flex; justify-content: space-between; padding: 4px 2px; font-size: 14.5px; border-bottom: 1px dashed rgba(255,255,255,0.14); color: #c3d2df; }
+  #end-stats .stat b { color: #ffffff; font-variant-numeric: tabular-nums; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="hud">
+  <div id="hud-left" class="panel">
+    <div id="hud-rings">RINGS 0/8</div>
+    <div class="row"><span id="hud-time">0:00</span><span id="hud-score">SCORE 0</span></div>
+    <div id="hud-vsi">VSI +0</div>
+  </div>
+  <div id="hud-right" class="panel">
+    <div class="big"><label>ALT</label><span id="hud-alt">0 FT</span></div>
+    <div class="big"><label>SPD</label><span id="hud-spd">0 KT</span></div>
+    <div class="big"><label>HDG</label><span id="hud-hdg">000°</span></div>
+  </div>
+  <div id="hud-guide"><div id="hud-guide-arrow">➤</div><div id="hud-guide-text"></div></div>
+  <div id="hud-msg"></div>
+  <div id="hud-warn"></div>
+  <div id="hud-bottom">
+    <div id="hud-bars">
+      <div class="bar-row"><label>FUEL</label><div class="bar"><div id="hud-fuel-fill"></div></div></div>
+      <div class="bar-row"><label>THR</label><div class="bar"><div id="hud-throttle-fill"></div></div></div>
+      <div id="hud-keys">W/S pitch · A/D bank · R/F + wheel throttle<br>S brakes on the ground · P pause · M sound</div>
+    </div>
+    <div id="instruments">
+      <canvas id="gauge-horizon" width="232" height="232" aria-label="Artificial horizon"></canvas>
+      <canvas id="gauge-speed" width="232" height="232" aria-label="Airspeed"></canvas>
+      <canvas id="gauge-alt" width="232" height="232" aria-label="Altimeter"></canvas>
+      <canvas id="gauge-compass" width="232" height="232" aria-label="Compass"></canvas>
+    </div>
+    <div id="hud-spacer"></div>
+  </div>
+</div>
+
+<div id="title-screen" class="screen">
+  <div class="card">
+    <h1>CLOUDPOST<br>COURIER</h1>
+    <p class="tag">The mail must get through — and you're the pilot.</p>
+    <p class="story">Eight glowing rings circle Gullwing Isle. Take off from the strip, thread them all in order, then bring the little mail plane home to a gentle landing. Mind the fuel, respect the stall, and don't bend the aeroplane.</p>
+    <div class="controls">
+      <div><b>W / S</b> or <b>↑ / ↓</b> — pitch</div>
+      <div><b>A / D</b> or <b>← / →</b> — bank &amp; turn</div>
+      <div><b>R / F</b> or <b>mouse wheel</b> — throttle</div>
+      <div><b>Mouse</b> — steer by moving it</div>
+      <div><b>S</b> on the ground — brake</div>
+      <div><b>P</b> pause · <b>M</b> sound on/off</div>
+    </div>
+    <button id="btn-start">START THE MAIL RUN</button>
+    <p class="fine">A complete sortie takes about three minutes. Sound on for the engine.</p>
+  </div>
+</div>
+
+<div id="pause-screen" class="screen">
+  <div class="card">
+    <h2>PAUSED</h2>
+    <p class="story">The mail waits, briefly. The island isn't going anywhere.</p>
+    <button id="btn-resume">FLY ON</button>
+    <button id="btn-restart" class="secondary">RESTART SORTIE</button>
+  </div>
+</div>
+
+<div id="end-screen" class="screen">
+  <div class="card">
+    <h2 id="end-title">MAIL DELIVERED!</h2>
+    <p class="story" id="end-detail"></p>
+    <div id="end-stats"></div>
+    <button id="btn-again">FLY THE MAIL AGAIN</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
